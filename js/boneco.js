@@ -2,6 +2,7 @@
 // ÁGIDE: formas retangulares, capacete com visor azul, braçadeira azul, camuflagem angular areia.
 // BRASA: formas assimétricas e triangulares, capuz/lenço, faixas laranja, roupas remendadas escuras.
 import * as THREE from 'three';
+import { temModelo, criarBonecoGlb } from './modelos.js';
 
 export const PERSONAGENS = {
   agide: [
@@ -87,6 +88,9 @@ export function armaMini(id) {
 export function criarBoneco(time, idx, op = {}) {
   const p = PERSONAGENS[time][idx] || PERSONAGENS[time][0];
   const cor = time === 'agide' ? 0x3d7bd9 : 0xf27b2b;
+  const novaMarca = () => { const mk = new THREE.Mesh(time === 'agide' ? new THREE.PlaneGeometry(0.22, 0.22) : new THREE.CircleGeometry(0.15, 3), new THREE.MeshBasicMaterial({ color: cor, depthTest: false, transparent: true, opacity: 0.9 })); mk.position.y = 2.15; mk.renderOrder = 10; if (time === 'brasa') mk.rotation.z = Math.PI / 2; return mk; };
+  // agente com modelo do design (.glb): usa ele; senão, o boneco de caixas abaixo
+  if (temModelo(p.id)) return criarBonecoGlb(p.id, { armaMini, marca: novaMarca(), arma: op.arma || 'r7', time });
   const raiz = new THREE.Group(), corpo = new THREE.Group(); raiz.add(corpo);
   const roupa = new THREE.MeshStandardMaterial({ map: texCamo(time), roughness: 0.9 });
   const escuro = mat(time === 'agide' ? 0x34363a : 0x2c2a28), bota = mat(0x1d1c1b);

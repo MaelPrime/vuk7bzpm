@@ -5,6 +5,9 @@ import { PERSONAGENS, ARMAS, PRIMARIAS, ICONES, criarBoneco, armaPrimeiraPessoa 
 import * as SOM from './som.js';
 import { conectar, meuId } from './online.js';
 import { criarToque } from './toque.js';
+import { carregarModelos } from './modelos.js';
+
+await carregarModelos(); // modelos .glb dos agentes que já foram feitos pelo design
 
 const $ = (s) => document.querySelector(s);
 const NOME_TIME = { agide: 'ÁGIDE', brasa: 'BRASA' };
@@ -226,7 +229,7 @@ function atirar(e, agora, mirando = false, extraDisp = 0) {
   if (e === jog) { coice(a); if (!a.corpo) { clarao.visible = true; claraoT = 0.05; luzClarao.intensity = 6; luzClarao.position.copy(o); } }
   const dist = jog ? e.pos.distanceTo(jog.pos) : 0;
   SOM.somTiro(a.som, e === jog ? 0 : dist, panDe(e.pos));
-  e.recuoVis = 0.25;
+  e.recuoVis = 0.25; e.evento = a.corpo ? 'golpe_facao' : 'atirar';
   if (meu(e) && !a.corpo) e.tiros.push(...fins.slice(0, 3).map((f) => [+f.x.toFixed(2), +f.y.toFixed(2), +f.z.toFixed(2)]));
   if (meu(e) && a.corpo) e.tiros.push([0, -99, 0]);
   if (!a.corpo && s.pente === 0 && s.res > 0) recarregar(e, agora);
@@ -234,7 +237,7 @@ function atirar(e, agora, mirando = false, extraDisp = 0) {
 function recarregar(e, agora) {
   const s = armaAtual(e), a = ARMAS[s.id];
   if (a.corpo || s.pente >= a.pente || s.res <= 0 || agora < e.recargaFim) return;
-  e.recargaFim = agora + a.recarga * 1000; e.recarregando = s;
+  e.recargaFim = agora + a.recarga * 1000; e.recarregando = s; e.evento = 'recarregar'; e.eventoDur = a.recarga;
   if (e === jog) { SOM.somRecarga(a.recarga); vm.recarga = a.recarga; vm.recargaT = 0; }
 }
 function terminarRecarga(e) {
@@ -265,7 +268,7 @@ function receberDano(info) {
   if (performance.now() < alvo.protecao) return;
   let d = info.d;
   if (alvo.colete > 0) { const abs = Math.min(alvo.colete, d * 0.45); alvo.colete -= abs; d -= abs; }
-  alvo.vida -= d;
+  alvo.vida -= d; if (!alvo.evento) alvo.evento = 'dano';
   if (alvo === jog) { SOM.somDano(); indicarDano(info.kx, info.kz); flashDano(); }
   if (alvo.ia && info.k) { const at = ents.get(info.k); if (at) { alvo.ia.ultimoVisto = { x: at.pos.x, z: at.pos.z, t: performance.now() }; alvo.ia.alvo = alvo.ia.alvo || at.id; } }
   if (alvo.vida <= 0) matar(alvo, info.k ? { id: info.k, n: info.kn, t: info.kt } : null, info.w, info.c);
@@ -299,6 +302,7 @@ function lancarGranada(e) {
   criarGranada(msg); if (rede) rede.enviar('gr', msg);
 }
 function criarGranada(m) {
+  const quem = ents.get(m.k); if (quem) quem.evento = 'granada';
   const mesh = new THREE.Mesh(geoGranada, matGranada); mesh.castShadow = true; cena.add(mesh);
   granadas.push({ ...m, pos: new THREE.Vector3(...m.p), vel: new THREE.Vector3(...m.v), t: 0, mesh });
 }
@@ -612,7 +616,7 @@ function pacote() {
   const l = [];
   for (const e of ents.values()) {
     if (!meu(e)) continue;
-    l.push({ i: e.id, n: e.nome, t: e.time, p: e.perso, b: e.bot ? 1 : 0, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), r: +e.yaw.toFixed(2), pi: +e.pitch.toFixed(2), v: Math.ceil(e.vida), a: armaAtual(e).id, f: (e.vivo ? 1 : 0) | (e.agach ? 2 : 0), s: e.tiros.splice(0) });
+    l.push({ i: e.id, n: e.nome, t: e.time, p: e.perso, b: e.bot ? 1 : 0, x: +e.pos.x.toFixed(2), y: +e.pos.y.toFixed(2), z: +e.pos.z.toFixed(2), r: +e.yaw.toFixed(2), pi: +e.pitch.toFixed(2), v: Math.ceil(e.vida), a: armaAtual(e).id, f: (e.vivo ? 1 : 0) | (e.agach ? 2 : 0) | (performance.now() < e.recargaFim ? 4 : 0) | (e.noChao ? 0 : 8), s: e.tiros.splice(0) });
   }
   return { o: EU, l };
 }
@@ -625,11 +629,12 @@ function aoEvento(ev, m) {
       if (!e) { e = criarAgente({ id: s.i, dono: m.o, nome: String(s.n || '?').slice(0, 18), time: s.t === 'brasa' ? 'brasa' : 'agide', perso: s.p | 0, bot: !!s.b, prim: ARMAS[s.a] ? s.a : 'r7' }); e.pos.set(s.x, s.y, s.z); e.posVis = e.pos.clone(); }
       if (e.time !== s.t && (s.t === 'agide' || s.t === 'brasa')) { removerAgente(e.id); continue; }
       const estavaVivo = e.vivo;
-      e.alvo = { x: s.x, y: s.y, z: s.z, r: s.r, pi: s.pi }; e.vida = s.v; e.agach = !!(s.f & 2); e.vivo = !!(s.f & 1); e.visto = performance.now();
+      e.alvo = { x: s.x, y: s.y, z: s.z, r: s.r, pi: s.pi }; if (s.v < e.vida && e.vivo) e.evento = 'dano'; e.vida = s.v; e.agach = !!(s.f & 2); e.vivo = !!(s.f & 1); e.visto = performance.now(); e.noArRemoto = !!(s.f & 8);
+      if ((s.f & 4) && !e.recVis) { e.evento = 'recarregar'; e.eventoDur = (ARMAS[s.a] || ARMAS.r7).recarga; } e.recVis = !!(s.f & 4);
       if (!estavaVivo && e.vivo) { e.pos.set(s.x, s.y, s.z); e.posVis.copy(e.pos); }
       if (ARMAS[s.a] && e.armaVista !== s.a) { e.armaVista = s.a; e.modelo.userData.trocarArma(s.a); }
       if (Array.isArray(s.s) && s.s.length) {
-        e.ultimoTiro = performance.now(); e.recuoVis = 0.25;
+        e.ultimoTiro = performance.now(); e.recuoVis = 0.25; e.evento = (ARMAS[s.a] || {}).corpo ? 'golpe_facao' : 'atirar';
         const a = ARMAS[s.a] || ARMAS.r7;
         const dist = jog ? e.pos.distanceTo(jog.pos) : 0;
         SOM.somTiro(a.som, dist, panDe(e.pos));
@@ -881,7 +886,10 @@ function laco(id) {
     m.position.set(p.x, p.y, p.z); m.rotation.y = e.yaw + Math.PI;
     e.recuoVis = Math.max(0, e.recuoVis - dt * 2);
     e.velVis += (Math.hypot(e.vel.x, e.vel.z) - e.velVis) * Math.min(1, dt * 10);
-    m.userData.animar(dt, { andando: e.velVis, agach: e.agach, pitch: e.pitch, morto: !e.vivo, recuo: e.recuoVis });
+    const cy = Math.cos(e.yaw), sy = Math.sin(e.yaw);
+    const frente = -e.vel.x * sy - e.vel.z * cy, lado = e.vel.x * cy - e.vel.z * sy;
+    m.userData.animar(dt, { andando: e.velVis, frente, lado, noAr: meu(e) ? !e.noChao : !!e.noArRemoto, agach: e.agach, pitch: e.pitch, morto: !e.vivo, recuo: e.recuoVis, evento: e.evento, duracao: e.eventoDur });
+    e.evento = null;
     const amigo = jog && e.time === jog.time; m.userData.marca.visible = amigo && e.vivo;
   }
   // câmera
