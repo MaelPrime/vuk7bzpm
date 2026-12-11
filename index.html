@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>FRATURA</title>
+<meta name="description" content="FRATURA: tiro em primeira pessoa online por equipes. ÁGIDE contra BRASA na Doca Sete.">
+<meta name="theme-color" content="#1F2226">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231F2226'/%3E%3Cpath d='M9 6h14v4H14v5h8v4h-8v7H9Z' fill='%23D9D6CF'/%3E%3Cpath d='m19 15 5-4-3 6 4-1-7 8 2-6-3 1Z' fill='%232FE0E0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<canvas id="tela"></canvas>
+
+<!-- ============ MENU ============ -->
+<section id="menu">
+  <div class="fundo"></div>
+  <header>
+    <h1 class="logo">FR<span>A</span>TURA</h1>
+    <p class="sub">VAZ AURORA · 2049 · ÁGIDE × BRASA</p>
+  </header>
+  <div class="colunas">
+    <div class="painel">
+      <h2>Agente</h2>
+      <label class="campo">Seu nome <input id="nome" maxlength="16" autocomplete="off"></label>
+      <label class="campo">Sala <input id="sala" maxlength="20" autocomplete="off" placeholder="publica"><small>Quem digitar a mesma sala joga junto.</small></label>
+      <div class="grupo">
+        <span class="rot">Facção</span>
+        <div class="seg" id="faccao">
+          <button data-v="auto" class="sel">Automático</button>
+          <button data-v="agide" class="agide"><svg viewBox="0 0 32 32"><path d="M6 6h16l4 4v16H6Z"/><path d="M11 16h10M16 12v8"/></svg>ÁGIDE</button>
+          <button data-v="brasa" class="brasa"><svg viewBox="0 0 32 32"><path d="M16 5 27 26H5Z"/><path d="m12 22 6-9-2 7 5-2"/></svg>BRASA</button>
+        </div>
+      </div>
+      <div class="grupo"><span class="rot agide">Na ÁGIDE você é</span><div class="cartas" id="cartas-agide"></div></div>
+      <div class="grupo"><span class="rot brasa">Na BRASA você é</span><div class="cartas" id="cartas-brasa"></div></div>
+    </div>
+    <div class="painel">
+      <h2>Arsenal</h2>
+      <div class="armas" id="armas"></div>
+      <p class="fixo">Sempre com você: <b>Ponteiro P9</b> (pistola), <b>Facão de Contenção</b> e 2 granadas.</p>
+      <h2>Partida</h2>
+      <div class="mapas">
+        <div class="mapa sel" style="background-image:url(arte/mapa-doca.jpg)"><b>Doca Sete</b><span>Mata-mata em equipe · meta 50 · 10 min</span></div>
+        <div class="mapa trancado" style="background-image:url(arte/mapa-mercado.jpg)"><b>Mercado Ladeira</b><span>Em breve</span></div>
+        <div class="mapa trancado" style="background-image:url(arte/mapa-usina.jpg)"><b>Usina Funda</b><span>Em breve</span></div>
+        <div class="mapa trancado" style="background-image:url(arte/mapa-linha.jpg)"><b>Linha Morta</b><span>Em breve</span></div>
+        <div class="mapa trancado" style="background-image:url(arte/mapa-hospital.jpg)"><b>Hospital Sereno</b><span>Em breve</span></div>
+        <div class="mapa trancado verde" style="background-image:url(arte/ressonantes.jpg)"><b>Modo Ressonantes</b><span>Em breve</span></div>
+      </div>
+      <label class="campo linha">Completar cada equipe com bots até <select id="bots"><option value="0">0</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option></select> agentes</label>
+      <div class="botoes">
+        <button id="jogarOnline" class="principal">JOGAR ONLINE</button>
+        <button id="jogarTreino">TREINO COM BOTS</button>
+      </div>
+      <p id="statusCarga" class="status">Carregando o motor 3D…</p>
+    </div>
+  </div>
+  <footer>
+    <span>WASD andar · Mouse mirar/atirar · Botão direito mirar · Shift correr · Espaço pular · C agachar · R recarregar · 1/2/3 armas · Q troca rápida · G granada · Tab placar · Enter chat</span>
+  </footer>
+</section>
+
+<div id="carregandoSala" hidden>Conectando…</div>
+
+<!-- ============ HUD ============ -->
+<section id="hud" hidden>
+  <div class="hudTopoEsq"><b>FRATURA</b><span>/ DOCA SETE</span></div>
+  <div id="placarTopo">
+    <span class="ic agide"><svg viewBox="0 0 32 32"><path d="M6 6h16l4 4v16H6Z"/></svg></span>
+    <b id="pA">0</b><span class="sep"></span><div class="meio"><small>Meta 50</small><b id="tempo">10:00</b></div><span class="sep"></span><b id="pB">0</b>
+    <span class="ic brasa"><svg viewBox="0 0 32 32"><path d="M16 5 27 26H5Z"/></svg></span>
+  </div>
+  <canvas id="mapaMini" width="170" height="170"></canvas>
+  <div id="killfeed"></div>
+  <div id="onlineTag" hidden></div>
+  <div id="fps"></div>
+  <div id="mira"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitmark"></div>
+  <div id="alvoNome"></div>
+  <div id="danoInd"></div>
+  <div id="flashDano"></div>
+  <div id="luneta" hidden></div>
+  <div id="aviso"></div>
+  <div class="hudVida">
+    <div class="it"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11Z"/></svg><b id="vidaN">100</b><div class="barra"><i id="vidaBar"></i></div></div>
+    <div class="it"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/></svg><b id="coleteN">050</b><div class="barra"><i id="coleteBar"></i></div></div>
+    <div class="it gran"><svg viewBox="0 0 32 32"><circle cx="16" cy="18" r="9"/><path d="M13 9V5h6v4"/></svg><b id="granN">2</b></div>
+  </div>
+  <div class="hudArma">
+    <div class="nome"><svg id="armaIcone" viewBox="0 0 32 32"></svg><span id="armaNome">Aurora R7</span></div>
+    <div class="mun"><b id="pente">30</b><span>|</span><em id="reserva">120</em></div>
+  </div>
+  <div id="chatLog"></div>
+  <input id="chatInput" maxlength="120" hidden placeholder="Mensagem para a sala (Enter envia)">
+  <div id="tabela" hidden><div id="tab-agide" class="agide"></div><div id="tab-brasa" class="brasa"></div></div>
+  <div id="morte" hidden>
+    <p class="quem"></p><p id="morteTempo"></p>
+    <p class="dica">Escolha a arma para o próximo renascimento:</p>
+    <div id="morteArmas"></div>
+  </div>
+  <div id="fimPartida" hidden><h2></h2><div class="placarFinal"></div><p class="mvp"></p><p>Nova partida em instantes…</p></div>
+  <div id="pausa" hidden>
+    <div class="caixa">
+      <h2>Pausa</h2>
+      <button id="voltar" class="principal">Voltar ao jogo</button>
+      <label class="campo linha">Sensibilidade <input type="range" id="sens" min="0.2" max="3" step="0.05"></label>
+      <label class="campo linha">Volume <input type="range" id="volume" min="0" max="1" step="0.05"></label>
+      <label class="campo linha"><input type="checkbox" id="dalton"> Cores para daltonismo (BRASA em amarelo, inimigos em magenta)</label>
+      <button id="sairMenu">Sair para o menu</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TOQUE ============ -->
+<section id="toque" hidden>
+  <div class="alavanca"><i></i></div>
+  <button data-acao="pausa" class="tq pausa">II</button>
+  <button data-acao="placar" class="tq placar">☰</button>
+  <button data-acao="granada" class="tq granada"><svg viewBox="0 0 32 32"><circle cx="16" cy="18" r="9"/><path d="M13 9V5h6v4"/></svg></button>
+  <button data-acao="recarregar" class="tq recarregar">R</button>
+  <button data-acao="trocar" class="tq trocar">⇄</button>
+  <button data-acao="faca" class="tq faca"><svg viewBox="0 0 32 32"><path d="M4 22 22 6l6 2-18 18Z"/></svg></button>
+  <button data-acao="agachar" class="tq agachar">▼</button>
+  <button data-acao="pular" class="tq pular">▲</button>
+  <button data-acao="mirar" class="tq mirar">◎</button>
+  <button data-acao="atirar" class="tq atirar"><svg viewBox="0 0 48 24"><path d="M2 12h12l4-8 6 16 5-12 3 4h14"/></svg></button>
+</section>
+
+<script type="module" src="js/menu.js"></script>
+</body>
+</html>
